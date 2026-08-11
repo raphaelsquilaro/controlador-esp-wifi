@@ -1,4 +1,3 @@
-\
 # Controle LED IoT com ESP32
 
 Projeto de um controle remoto web responsivo para ligar e desligar um LED conectado a um **ESP32**. O ESP32 cria uma rede Wi-Fi própria em modo **Access Point**, hospeda a interface HTML e disponibiliza uma pequena API HTTP para controle e consulta do estado do LED.
