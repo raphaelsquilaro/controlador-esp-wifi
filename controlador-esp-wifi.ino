@@ -61,17 +61,19 @@ String getHTML() {
                 sans-serif;
 
             background:
-                radial-gradient(circle at top,
+                radial-gradient(
+                    circle at top,
                     #202634 0%,
-                    var(--bg) 55%);
+                    var(--bg) 55%
+                );
 
             color: var(--text);
         }
 
 
         /* ==========================================
-   CONTROLE REMOTO
-   ========================================== */
+           CONTROLE REMOTO
+           ========================================== */
 
         .remote {
             width: 100%;
@@ -91,8 +93,8 @@ String getHTML() {
 
 
         /* ==========================================
-   CABEÇALHO
-   ========================================== */
+           CABEÇALHO
+           ========================================== */
 
         .header {
             text-align: center;
@@ -102,7 +104,6 @@ String getHTML() {
         .header h1 {
             font-size: clamp(22px, 6vw, 30px);
             line-height: 1.2;
-
             margin-bottom: 8px;
         }
 
@@ -113,8 +114,8 @@ String getHTML() {
 
 
         /* ==========================================
-   LED
-   ========================================== */
+           LED / CARINHA
+           ========================================== */
 
         .led-container {
             display: flex;
@@ -125,15 +126,20 @@ String getHTML() {
         }
 
         .led {
-            width: clamp(85px, 25vw, 120px);
+            width: clamp(100px, 28vw, 130px);
             aspect-ratio: 1;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
 
             border-radius: 50%;
 
             background: #303744;
 
             border:
-                clamp(5px, 2vw, 8px) solid var(--card-light);
+                clamp(5px, 2vw, 8px)
+                solid var(--card-light);
 
             box-shadow:
                 inset 0 0 20px rgba(0, 0, 0, .5);
@@ -143,6 +149,9 @@ String getHTML() {
                 box-shadow .3s ease,
                 transform .2s ease;
         }
+
+
+        /* LED LIGADO */
 
         .led.on {
             background: var(--yellow);
@@ -157,8 +166,43 @@ String getHTML() {
 
 
         /* ==========================================
-   STATUS
-   ========================================== */
+           CARINHA
+           ========================================== */
+
+        .face {
+            font-size: clamp(34px, 10vw, 52px);
+
+            font-weight: 800;
+
+            line-height: 1;
+
+            color: #252525;
+
+            user-select: none;
+
+            transition:
+                transform .25s ease,
+                opacity .25s ease;
+        }
+
+
+        /* Carinha ligada */
+
+        .face.happy {
+            transform: scale(1.05);
+        }
+
+
+        /* Carinha desligada */
+
+        .face.sad {
+            transform: scale(1);
+        }
+
+
+        /* ==========================================
+           STATUS
+           ========================================== */
 
         .status {
             margin-top: 18px;
@@ -166,6 +210,7 @@ String getHTML() {
             text-align: center;
 
             font-size: clamp(15px, 4vw, 19px);
+
             font-weight: 700;
 
             letter-spacing: .5px;
@@ -181,8 +226,8 @@ String getHTML() {
 
 
         /* ==========================================
-   BOTÕES
-   ========================================== */
+           BOTÕES
+           ========================================== */
 
         .buttons {
             display: grid;
@@ -199,7 +244,8 @@ String getHTML() {
             border: none;
 
             padding:
-                clamp(14px, 4vw, 18px) clamp(10px, 3vw, 18px);
+                clamp(14px, 4vw, 18px)
+                clamp(10px, 3vw, 18px);
 
             border-radius: 16px;
 
@@ -243,8 +289,8 @@ String getHTML() {
 
 
         /* ==========================================
-   CONEXÃO
-   ========================================== */
+           CONEXÃO
+           ========================================== */
 
         .connection {
             display: flex;
@@ -290,8 +336,8 @@ String getHTML() {
 
 
         /* ==========================================
-   MENSAGEM
-   ========================================== */
+           MENSAGEM
+           ========================================== */
 
         .message {
             min-height: 20px;
@@ -309,8 +355,8 @@ String getHTML() {
 
 
         /* ==========================================
-   CELULAR PEQUENO
-   ========================================== */
+           CELULAR PEQUENO
+           ========================================== */
 
         @media (max-width: 360px) {
 
@@ -334,20 +380,18 @@ String getHTML() {
 
 
         /* ==========================================
-   CELULAR NA HORIZONTAL
-   ========================================== */
+           CELULAR NA HORIZONTAL
+           ========================================== */
 
         @media (max-height: 520px) and (orientation: landscape) {
 
             body {
                 align-items: flex-start;
-
                 overflow-y: auto;
             }
 
             .remote {
                 max-width: 600px;
-
                 margin: 15px auto;
             }
 
@@ -363,6 +407,10 @@ String getHTML() {
                 width: 70px;
             }
 
+            .face {
+                font-size: 28px;
+            }
+
             .status {
                 margin-top: 10px;
             }
@@ -374,8 +422,8 @@ String getHTML() {
 
 
         /* ==========================================
-   TABLET
-   ========================================== */
+           TABLET
+           ========================================== */
 
         @media (min-width: 600px) {
 
@@ -390,8 +438,8 @@ String getHTML() {
 
 
         /* ==========================================
-   DESKTOP
-   ========================================== */
+           DESKTOP
+           ========================================== */
 
         @media (min-width: 1024px) {
 
@@ -410,8 +458,8 @@ String getHTML() {
 
 
         /* ==========================================
-   ACESSIBILIDADE
-   ========================================== */
+           ACESSIBILIDADE
+           ========================================== */
 
         @media (prefers-reduced-motion: reduce) {
 
@@ -425,8 +473,8 @@ String getHTML() {
 
 
         /* ==========================================
-   TELAS MUITO ALTAS
-   ========================================== */
+           TELAS MUITO ALTAS
+           ========================================== */
 
         @media (min-height: 800px) {
 
@@ -443,13 +491,30 @@ String getHTML() {
     <main class="remote">
 
         <header class="header">
+
             <h1>Controle LED</h1>
-            <p>ESP32 • IoT • REST API</p>
+
+            <p>
+                ESP32 • IoT • REST API
+            </p>
+
         </header>
+
 
         <section class="led-container">
 
-            <div id="led" class="led"></div>
+            <!-- Indicador visual do LED -->
+
+            <div id="led" class="led">
+
+                <!-- Carinha -->
+
+                <div id="face" class="face sad">
+                    :(
+                </div>
+
+            </div>
+
 
             <div id="status" class="status off">
                 LED DESLIGADO
@@ -457,42 +522,85 @@ String getHTML() {
 
         </section>
 
+
         <section class="buttons">
 
-            <button id="btnOn" class="btn-on" onclick="setLed(true)">
+            <button
+                id="btnOn"
+                class="btn-on"
+                onclick="setLed(true)">
+
                 LIGAR
+
             </button>
 
-            <button id="btnOff" class="btn-off" onclick="setLed(false)">
+
+            <button
+                id="btnOff"
+                class="btn-off"
+                onclick="setLed(false)">
+
                 DESLIGAR
+
             </button>
 
         </section>
 
+
         <div class="connection">
-            <span id="connectionDot" class="dot"></span>
-            <span id="connectionText">Verificando ESP32...</span>
+
+            <span
+                id="connectionDot"
+                class="dot">
+            </span>
+
+            <span id="connectionText">
+                Verificando ESP32...
+            </span>
+
         </div>
 
-        <div id="message" class="message"></div>
+
+        <div
+            id="message"
+            class="message">
+        </div>
 
     </main>
 
-    <script>
-        /*
-         * Endereço do ESP32.
-         *
-         * Altere para o IP do seu ESP32.
-         *
-         * Exemplo:
-         * const ESP32_URL = "http://192.168.4.1";
-         */
-        const ESP32_URL = "http://192.168.4.1";
 
-        const led = document.getElementById("led");
-        const status = document.getElementById("status");
-        const btnOn = document.getElementById("btnOn");
-        const btnOff = document.getElementById("btnOff");
+    <script>
+
+        /*
+         * ==========================================
+         * CONFIGURAÇÃO
+         * ==========================================
+         */
+
+        const ESP32_URL =
+            "http://192.168.4.1";
+
+
+        /*
+         * ==========================================
+         * ELEMENTOS DA INTERFACE
+         * ==========================================
+         */
+
+        const led =
+            document.getElementById("led");
+
+        const face =
+            document.getElementById("face");
+
+        const status =
+            document.getElementById("status");
+
+        const btnOn =
+            document.getElementById("btnOn");
+
+        const btnOff =
+            document.getElementById("btnOff");
 
         const connectionDot =
             document.getElementById("connectionDot");
@@ -504,22 +612,60 @@ String getHTML() {
             document.getElementById("message");
 
 
+        /*
+         * ==========================================
+         * ATUALIZA A INTERFACE
+         * ==========================================
+         */
+
         function updateInterface(isOn) {
 
             if (isOn) {
+
+                /*
+                 * LED ligado
+                 */
+
                 led.classList.add("on");
 
-                status.textContent = "LED LIGADO";
-                status.className = "status on";
+                face.textContent = ":D";
+
+                face.classList.remove("sad");
+                face.classList.add("happy");
+
+                status.textContent =
+                    "LED LIGADO";
+
+                status.className =
+                    "status on";
 
             } else {
+
+                /*
+                 * LED desligado
+                 */
+
                 led.classList.remove("on");
 
-                status.textContent = "LED DESLIGADO";
-                status.className = "status off";
+                face.textContent = ":(";
+
+                face.classList.remove("happy");
+                face.classList.add("sad");
+
+                status.textContent =
+                    "LED DESLIGADO";
+
+                status.className =
+                    "status off";
             }
         }
 
+
+        /*
+         * ==========================================
+         * BLOQUEIA OS BOTÕES DURANTE A REQUISIÇÃO
+         * ==========================================
+         */
 
         function setLoading(loading) {
 
@@ -527,6 +673,12 @@ String getHTML() {
             btnOff.disabled = loading;
         }
 
+
+        /*
+         * ==========================================
+         * STATUS DA CONEXÃO
+         * ==========================================
+         */
 
         function showConnection(connected) {
 
@@ -549,32 +701,63 @@ String getHTML() {
         }
 
 
+        /*
+         * ==========================================
+         * LIGA / DESLIGA O LED
+         * ==========================================
+         */
+
         async function setLed(state) {
 
             setLoading(true);
 
             message.textContent = "";
 
+
             try {
 
-                const endpoint =
-                    state ? "/led/on" : "/led/off";
+                /*
+                 * Define o endpoint
+                 */
 
-                const response = await fetch(
-                    ESP32_URL + endpoint,
-                    {
-                        method: "POST"
-                    }
-                );
+                const endpoint =
+                    state
+                        ? "/led/on"
+                        : "/led/off";
+
+
+                /*
+                 * Envia a requisição para o ESP32
+                 */
+
+                const response =
+                    await fetch(
+                        ESP32_URL + endpoint,
+                        {
+                            method: "POST"
+                        }
+                    );
+
+
+                /*
+                 * Verifica se o ESP32 respondeu
+                 */
 
                 if (!response.ok) {
+
                     throw new Error(
                         "ESP32 retornou erro HTTP " +
                         response.status
                     );
                 }
 
+
+                /*
+                 * Atualiza a interface
+                 */
+
                 updateInterface(state);
+
                 showConnection(true);
 
             } catch (error) {
@@ -593,29 +776,47 @@ String getHTML() {
         }
 
 
+        /*
+         * ==========================================
+         * CONSULTA O ESP32
+         * ==========================================
+         */
+
         async function checkESP32() {
 
             try {
 
-                const response = await fetch(
-                    ESP32_URL + "/status"
-                );
+                const response =
+                    await fetch(
+                        ESP32_URL + "/status"
+                    );
+
 
                 if (!response.ok) {
-                    throw new Error("ESP32 offline");
+
+                    throw new Error(
+                        "ESP32 offline"
+                    );
                 }
 
-                const data = await response.json();
 
                 /*
-                 * Esperamos algo como:
-                 *
-                 * {
-                 *     "led": true
-                 * }
+                 * Converte a resposta para JSON
                  */
 
-                updateInterface(Boolean(data.led));
+                const data =
+                    await response.json();
+
+
+                /*
+                 * Atualiza a interface
+                 * de acordo com o estado real
+                 * informado pelo ESP32.
+                 */
+
+                updateInterface(
+                    Boolean(data.led)
+                );
 
                 showConnection(true);
 
@@ -628,11 +829,21 @@ String getHTML() {
         }
 
 
-        // Verifica o estado do ESP32 ao abrir a página
+        /*
+         * ==========================================
+         * INICIALIZAÇÃO
+         * ==========================================
+         */
+
+        // Consulta o estado imediatamente
         checkESP32();
 
+
         // Atualiza o estado a cada 5 segundos
-        setInterval(checkESP32, 5000);
+        setInterval(
+            checkESP32,
+            5000
+        );
 
     </script>
 
