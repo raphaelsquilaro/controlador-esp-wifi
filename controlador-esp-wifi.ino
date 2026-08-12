@@ -1,5 +1,15 @@
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ESP32Servo.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+//Definindo as proporções da tela
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+
+//COnfigura o display
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
 // Nome e senha da rede Wi-Fi criada pelo ESP32
 const char* ssid = "esp32";
@@ -8,8 +18,25 @@ const char* password = "password";
 // LED interno do GPIO 4
 const int LED_PIN = 4;
 
+//Pino do Servo
+const int SERVO_PIN = 15;
+
+//Pino do Sensor Ultrasonico
+const int TRIG = 5;
+
+//Pino do Sensor Ultrasonico
+const int ECHO = 18;
+
 // Servidor Web na porta 80
 WebServer server(80);
+
+// Servo
+Servo servo;
+
+// Estado atual do sensor ultrassônico e da porta
+float distanciaAtual = 0.0;
+bool portaAberta = false;
+unsigned long ultimaLeituraUltrassom = 0;
 
 // Página HTML
 String getHTML() {
@@ -289,6 +316,44 @@ String getHTML() {
 
 
         /* ==========================================
+           DISTÂNCIA / PORTA
+           ========================================== */
+
+        .sensor-info {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .sensor-card {
+            padding: 16px 12px;
+            border-radius: 16px;
+            background: var(--card-light);
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .sensor-label {
+            color: var(--muted);
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+
+        .sensor-value {
+            font-size: clamp(18px, 5vw, 24px);
+            font-weight: 800;
+        }
+
+        .sensor-value.open {
+            color: var(--green);
+        }
+
+        .sensor-value.closed {
+            color: var(--red);
+        }
+
+        /* ==========================================
            CONEXÃO
            ========================================== */
 
@@ -523,6 +588,32 @@ String getHTML() {
         </section>
 
 
+        <!-- Informações do sensor e da porta -->
+        <section class="sensor-info">
+
+            <div class="sensor-card">
+                <div class="sensor-label">
+                    DISTÂNCIA
+                </div>
+
+                <div id="distance" class="sensor-value">
+                    -- cm
+                </div>
+            </div>
+
+            <div class="sensor-card">
+                <div class="sensor-label">
+                    PORTA
+                </div>
+
+                <div id="doorStatus" class="sensor-value closed">
+                    FECHADA
+                </div>
+            </div>
+
+        </section>
+
+
         <section class="buttons">
 
             <button
@@ -611,6 +702,12 @@ String getHTML() {
         const message =
             document.getElementById("message");
 
+        const distance =
+            document.getElementById("distance");
+
+        const doorStatus =
+            document.getElementById("doorStatus");
+
 
         /*
          * ==========================================
@@ -618,13 +715,10 @@ String getHTML() {
          * ==========================================
          */
 
-        function updateInterface(isOn) {
+        function updateInterface(data) {
 
-            if (isOn) {
-
-                /*
-                 * LED ligado
-                 */
+            // LED
+            if (data.led) {
 
                 led.classList.add("on");
 
@@ -641,10 +735,6 @@ String getHTML() {
 
             } else {
 
-                /*
-                 * LED desligado
-                 */
-
                 led.classList.remove("on");
 
                 face.textContent = ":(";
@@ -657,6 +747,29 @@ String getHTML() {
 
                 status.className =
                     "status off";
+            }
+
+
+            // Distância
+            if (typeof data.distance === "number") {
+
+                distance.textContent =
+                    data.distance.toFixed(1) + " cm";
+            }
+
+
+            // Estado da porta
+            if (data.doorOpen) {
+
+                doorStatus.textContent = "ABERTA";
+                doorStatus.className =
+                    "sensor-value open";
+
+            } else {
+
+                doorStatus.textContent = "FECHADA";
+                doorStatus.className =
+                    "sensor-value closed";
             }
         }
 
@@ -756,7 +869,8 @@ String getHTML() {
                  * Atualiza a interface
                  */
 
-                updateInterface(state);
+                // Atualiza o estado completo (LED + distância + porta)
+                await checkESP32();
 
                 showConnection(true);
 
@@ -814,9 +928,11 @@ String getHTML() {
                  * informado pelo ESP32.
                  */
 
-                updateInterface(
-                    Boolean(data.led)
-                );
+                updateInterface({
+                    led: Boolean(data.led),
+                    distance: Number(data.distance),
+                    doorOpen: Boolean(data.doorOpen)
+                });
 
                 showConnection(true);
 
@@ -857,75 +973,159 @@ String getHTML() {
 
 void setup() {
 
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
+    if(!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+        Serial.println("SSD1306 falhou");
+        for(;;);
+    }
+    delay(2000);
 
-  Serial.begin(115200);
+    display.setTextSize(1);
+    display.setTextColor(WHITE);
 
-  Serial.println();
-  Serial.println("------------------------");
-  Serial.println("Criando Access Point...");
-  Serial.println();
-
-  // Cria a rede Wi-Fi
-  WiFi.softAP(ssid, password);
-
-  Serial.println("Wi-Fi criado com sucesso!");
-  Serial.print("SSID: ");
-  Serial.println(ssid);
-
-  Serial.print("Senha: ");
-  Serial.println(password);
-
-  Serial.print("IP do ESP32: ");
-  Serial.println(WiFi.softAPIP());
-
-  // Página principal
-  server.on("/", []() {
-    server.send(200, "text/html", getHTML());
-  });
-
-  // Liga LED
-  server.on("/led/on", []() {
-    digitalWrite(LED_PIN, HIGH);
-
-    Serial.println("LED LIGADO");
-
-    server.send(200, "text/plain", "LED ON");
-  });
-
-  // Desliga LED
-  server.on("/led/off", []() {
+    pinMode(LED_PIN, OUTPUT);
     digitalWrite(LED_PIN, LOW);
 
-    Serial.println("LED DESLIGADO");
+    pinMode(TRIG, OUTPUT);
+    pinMode(ECHO, INPUT);
 
-    server.send(200, "text/plain", "LED OFF");
-  });
+    servo.attach (SERVO_PIN);
+    servo.write(0);
 
-  server.on("/status", []() {
-    bool estado = digitalRead(LED_PIN);
+    Serial.begin(115200);
 
-    String json = "{\"led\":";
-    json += estado ? "true" : "false";
-    json += "}";
+    Serial.println();
+    Serial.println("------------------------");
+    Serial.println("Criando Access Point...");
+    Serial.println();
 
-    server.send(
-        200,
-        "application/json",
-        json
-    );
-  });
+    // Cria a rede Wi-Fi
+    WiFi.softAP(ssid, password);
 
-  server.begin();
+    Serial.println("Wi-Fi criado com sucesso!");
+    Serial.print("SSID: ");
+    Serial.println(ssid);
 
-  Serial.println();
-  Serial.println("Servidor iniciado.");
-  Serial.println("Abra o navegador em:");
-  Serial.println("http://192.168.4.1");
+    Serial.print("Senha: ");
+    Serial.println(password);
+
+    Serial.print("IP do ESP32: ");
+    Serial.println(WiFi.softAPIP());
+
+    // Página principal
+    server.on("/", []() {
+        server.send(200, "text/html", getHTML());
+    });
+
+    // Liga LED
+    server.on("/led/on", []() {
+        digitalWrite(LED_PIN, HIGH);
+
+        Serial.println("LED LIGADO");
+
+        server.send(200, "text/plain", "LED ON");
+    });
+
+    // Desliga LED
+    server.on("/led/off", []() {
+        digitalWrite(LED_PIN, LOW);
+
+        Serial.println("LED DESLIGADO");
+
+        server.send(200, "text/plain", "LED OFF");
+    });
+
+    server.on("/status", []() {
+
+        bool estadoLed = digitalRead(LED_PIN);
+
+        String json = "{\"led\":";
+        json += estadoLed ? "true" : "false";
+
+        json += ",\"distance\":";
+        json += String(distanciaAtual, 1);
+
+        json += ",\"doorOpen\":";
+        json += portaAberta ? "true" : "false";
+
+        json += "}";
+
+        server.send(
+            200,
+            "application/json",
+            json
+        );
+    });
+
+    server.begin();
+
+    Serial.println();
+    Serial.println("Servidor iniciado.");
+    Serial.println("Abra o navegador em:");
+    Serial.println("http://192.168.4.1");
+}
+
+void ultrasom() {
+    // Faz uma nova leitura a cada 250 ms.
+    // Isso evita bloquear o servidor web por 1 segundo.
+    if (millis() - ultimaLeituraUltrassom < 250) {
+        return;
+    }
+
+    ultimaLeituraUltrassom = millis();
+
+    digitalWrite(TRIG, LOW);
+    delayMicroseconds(2);
+
+    digitalWrite(TRIG, HIGH);
+    delayMicroseconds(10);
+
+    digitalWrite(TRIG, LOW);
+
+    // Timeout de 30 ms para evitar travamento se não houver eco.
+    long duracao = pulseIn(ECHO, HIGH, 30000);
+
+    if (duracao == 0) {
+        Serial.println("Sem leitura do sensor ultrassônico");
+        return;
+    }
+
+    distanciaAtual = duracao * 0.01723;
+
+    // Mantém a mesma regra do código original:
+    // <= 15 cm = aberto
+    // > 15 cm  = fechado
+    if (distanciaAtual <= 15.0) {
+
+        portaAberta = true;
+        servo.write(90);
+
+    } else {
+
+        portaAberta = false;
+        servo.write(0);
+    }
+
+    Serial.print("Distância: ");
+    Serial.print(distanciaAtual, 1);
+    Serial.print(" cm | Porta: ");
+    Serial.println(portaAberta ? "ABERTA" : "FECHADA");
+
+
+    // Atualiza o OLED
+    display.clearDisplay();
+    display.setCursor(0, 10);
+
+    display.print("Dist: ");
+    display.print(distanciaAtual, 1);
+    display.println(" cm");
+
+    display.print("Porta: ");
+    display.println(portaAberta ? "ABERTA" : "FECHADA");
+
+    display.display();
 }
 
 void loop() {
-
-  server.handleClient();
+    ultrasom();
+    server.handleClient();
 }
