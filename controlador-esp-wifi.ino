@@ -1,1131 +1,1007 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESP32Servo.h>
+
+#include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 
-//Definindo as proporções da tela
-#define SCREEN_WIDTH 128
-#define SCREEN_HEIGHT 64
 
-//COnfigura o display
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+// ======================================================
+// CONFIGURAÇÃO DA REDE WI-FI
+// ======================================================
 
-// Nome e senha da rede Wi-Fi criada pelo ESP32
 const char* ssid = "esp32";
 const char* password = "password";
 
-// LED interno do GPIO 4
-const int LED_PIN = 4;
-
-//Pino do Servo
-const int SERVO_PIN = 15;
-
-//Pino do Sensor Ultrasonico
-const int TRIG = 5;
-
-//Pino do Sensor Ultrasonico
-const int ECHO = 18;
-
-// Servidor Web na porta 80
 WebServer server(80);
 
-// Servo
-Servo servo;
 
-// Estado atual do sensor ultrassônico e da porta
-float distanciaAtual = 0.0;
-bool portaAberta = false;
-unsigned long ultimaLeituraUltrassom = 0;
+// ======================================================
+// CONFIGURAÇÃO DOS COMPONENTES
+// ======================================================
 
-// Página HTML
+#define TRIG_PIN 12
+#define ECHO_PIN 14
+
+#define SERVO_PIN 23
+#define LED_PIN 5
+
+#define SOUND_SPEED 0.034
+
+
+// ======================================================
+// CONFIGURAÇÃO DO DISPLAY OLED
+// ======================================================
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH,
+  SCREEN_HEIGHT,
+  &Wire,
+  -1
+);
+
+
+// ======================================================
+// SERVO
+// ======================================================
+
+Servo myservo;
+
+
+// ======================================================
+// VARIÁVEIS
+// ======================================================
+
+int distancia = 0;
+
+int anguloServo = 0;
+
+bool ledLigado = false;
+
+
+// ======================================================
+// PÁGINA WEB
+// ======================================================
+
 String getHTML() {
 
   String html = R"rawliteral(
+
 <!DOCTYPE html>
+
 <html lang="pt-BR">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Controle LED IoT</title>
-
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        :root {
-            --bg: #10131a;
-            --card: #1b202b;
-            --card-light: #252b36;
-            --text: #ffffff;
-            --muted: #9299a8;
-            --yellow: #ffd84d;
-            --yellow-dark: #d4a900;
-            --green: #35d07f;
-            --red: #ff5252;
-        }
 
-        body {
-            min-height: 100vh;
-            min-height: 100dvh;
+<meta charset="UTF-8">
 
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            padding: clamp(12px, 4vw, 40px);
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
 
-            font-family:
-                Inter,
-                system-ui,
-                -apple-system,
-                BlinkMacSystemFont,
-                "Segoe UI",
-                sans-serif;
+<title>ESP32 - Automação</title>
 
-            background:
-                radial-gradient(
-                    circle at top,
-                    #202634 0%,
-                    var(--bg) 55%
-                );
 
-            color: var(--text);
-        }
+<style>
 
+/* ============================= */
+/* CONFIGURAÇÃO GERAL */
+/* ============================= */
 
-        /* ==========================================
-           CONTROLE REMOTO
-           ========================================== */
+body {
 
-        .remote {
-            width: 100%;
-            max-width: 420px;
+    margin: 0;
 
-            padding: clamp(20px, 6vw, 32px);
+    font-family: Arial, sans-serif;
 
-            border-radius: clamp(20px, 6vw, 30px);
+    background: #101418;
 
-            background: rgba(27, 32, 43, 0.96);
+    color: white;
 
-            box-shadow:
-                0 20px 60px rgba(0, 0, 0, 0.45);
+    text-align: center;
 
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
+}
 
 
-        /* ==========================================
-           CABEÇALHO
-           ========================================== */
+/* ============================= */
+/* CABEÇALHO */
+/* ============================= */
 
-        .header {
-            text-align: center;
-            margin-bottom: clamp(20px, 6vw, 30px);
-        }
+header {
 
-        .header h1 {
-            font-size: clamp(22px, 6vw, 30px);
-            line-height: 1.2;
-            margin-bottom: 8px;
-        }
+    background: #181e24;
 
-        .header p {
-            color: var(--muted);
-            font-size: clamp(12px, 3.5vw, 14px);
-        }
+    padding: 20px;
 
+    box-shadow: 0 2px 10px #000;
 
-        /* ==========================================
-           LED / CARINHA
-           ========================================== */
+}
 
-        .led-container {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
+h1 {
 
-            margin: clamp(20px, 7vw, 32px) 0;
-        }
+    margin: 0;
 
-        .led {
-            width: clamp(100px, 28vw, 130px);
-            aspect-ratio: 1;
+    font-size: 28px;
 
-            display: flex;
-            align-items: center;
-            justify-content: center;
+}
 
-            border-radius: 50%;
+.subtitulo {
 
-            background: #303744;
+    color: #9aa4ad;
 
-            border:
-                clamp(5px, 2vw, 8px)
-                solid var(--card-light);
+    margin-top: 8px;
 
-            box-shadow:
-                inset 0 0 20px rgba(0, 0, 0, .5);
+}
 
-            transition:
-                background .3s ease,
-                box-shadow .3s ease,
-                transform .2s ease;
-        }
 
+/* ============================= */
+/* CONTAINER */
+/* ============================= */
 
-        /* LED LIGADO */
+.container {
 
-        .led.on {
-            background: var(--yellow);
+    max-width: 600px;
 
-            box-shadow:
-                0 0 20px var(--yellow),
-                0 0 45px rgba(255, 216, 77, .65),
-                0 0 80px rgba(255, 216, 77, .25);
+    margin: auto;
 
-            transform: scale(1.04);
-        }
+    padding: 20px;
 
+}
 
-        /* ==========================================
-           CARINHA
-           ========================================== */
 
-        .face {
-            font-size: clamp(34px, 10vw, 52px);
+/* ============================= */
+/* CARDS */
+/* ============================= */
 
-            font-weight: 800;
+.card {
 
-            line-height: 1;
+    background: #1b2229;
 
-            color: #252525;
+    border-radius: 15px;
 
-            user-select: none;
+    padding: 25px;
 
-            transition:
-                transform .25s ease,
-                opacity .25s ease;
-        }
+    margin-bottom: 20px;
 
+    box-shadow: 0 5px 15px #000;
 
-        /* Carinha ligada */
+}
 
-        .face.happy {
-            transform: scale(1.05);
-        }
+.card h2 {
 
+    margin-top: 0;
 
-        /* Carinha desligada */
+}
 
-        .face.sad {
-            transform: scale(1);
-        }
 
+/* ============================= */
+/* DISTÂNCIA */
+/* ============================= */
 
-        /* ==========================================
-           STATUS
-           ========================================== */
+.distancia {
 
-        .status {
-            margin-top: 18px;
+    font-size: 48px;
 
-            text-align: center;
+    font-weight: bold;
 
-            font-size: clamp(15px, 4vw, 19px);
+    color: #00bfff;
 
-            font-weight: 700;
+    margin: 15px;
 
-            letter-spacing: .5px;
-        }
+}
 
-        .status.on {
-            color: var(--yellow);
-        }
+.unidade {
 
-        .status.off {
-            color: var(--muted);
-        }
+    color: #9aa4ad;
 
+    font-size: 18px;
 
-        /* ==========================================
-           BOTÕES
-           ========================================== */
+}
 
-        .buttons {
-            display: grid;
 
-            grid-template-columns:
-                repeat(2, minmax(0, 1fr));
+/* ============================= */
+/* STATUS */
+/* ============================= */
 
-            gap: clamp(10px, 3vw, 16px);
-        }
+.status {
 
-        button {
-            min-height: 58px;
+    font-size: 22px;
 
-            border: none;
+    font-weight: bold;
 
-            padding:
-                clamp(14px, 4vw, 18px)
-                clamp(10px, 3vw, 18px);
+    margin: 15px;
 
-            border-radius: 16px;
+}
 
-            color: #fff;
 
-            font-size: clamp(14px, 4vw, 17px);
+/* ============================= */
+/* BOTÕES */
+/* ============================= */
 
-            font-weight: 700;
+button {
 
-            cursor: pointer;
+    border: none;
 
-            touch-action: manipulation;
+    border-radius: 12px;
 
-            transition:
-                transform .15s ease,
-                opacity .15s ease,
-                filter .15s ease;
-        }
+    padding: 18px 25px;
 
-        button:hover {
-            filter: brightness(1.08);
-            transform: translateY(-2px);
-        }
+    margin: 8px;
 
-        button:active {
-            transform: scale(.96);
-        }
+    font-size: 18px;
 
-        button:disabled {
-            opacity: .45;
-            cursor: not-allowed;
-        }
+    font-weight: bold;
 
-        .btn-on {
-            background: var(--yellow-dark);
-        }
+    color: white;
 
-        .btn-off {
-            background: #3b4351;
-        }
+    cursor: pointer;
 
+    min-width: 180px;
 
-        /* ==========================================
-           DISTÂNCIA / PORTA
-           ========================================== */
+    transition: 0.2s;
 
-        .sensor-info {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
-            margin-top: 22px;
-        }
+}
 
-        .sensor-card {
-            padding: 16px 12px;
-            border-radius: 16px;
-            background: var(--card-light);
-            text-align: center;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
+button:hover {
 
-        .sensor-label {
-            color: var(--muted);
-            font-size: 12px;
-            margin-bottom: 6px;
-        }
+    transform: scale(1.05);
 
-        .sensor-value {
-            font-size: clamp(18px, 5vw, 24px);
-            font-weight: 800;
-        }
+    opacity: 0.85;
 
-        .sensor-value.open {
-            color: var(--green);
-        }
+}
 
-        .sensor-value.closed {
-            color: var(--red);
-        }
 
-        /* ==========================================
-           CONEXÃO
-           ========================================== */
+/* BOTÃO LED LIGAR */
 
-        .connection {
-            display: flex;
+.ligar {
 
-            align-items: center;
-            justify-content: center;
+    background: #16a34a;
 
-            gap: 8px;
+}
 
-            margin-top: 24px;
 
-            text-align: center;
+/* BOTÃO LED DESLIGAR */
 
-            color: var(--muted);
+.desligar {
 
-            font-size: clamp(11px, 3.5vw, 14px);
-        }
+    background: #dc2626;
 
-        .dot {
-            width: 9px;
-            height: 9px;
+}
 
-            flex-shrink: 0;
 
-            border-radius: 50%;
+/* BOTÃO SERVO ABRIR */
 
-            background: #777;
-        }
+.abrir {
 
-        .dot.connected {
-            background: var(--green);
+    background: #2563eb;
 
-            box-shadow:
-                0 0 8px var(--green);
-        }
+}
 
-        .dot.error {
-            background: var(--red);
 
-            box-shadow:
-                0 0 8px var(--red);
-        }
+/* BOTÃO SERVO FECHAR */
 
+.fechar {
 
-        /* ==========================================
-           MENSAGEM
-           ========================================== */
+    background: #9333ea;
 
-        .message {
-            min-height: 20px;
+}
 
-            margin-top: 14px;
 
-            text-align: center;
+/* ============================= */
+/* ÍCONES */
+/* ============================= */
 
-            font-size: clamp(11px, 3.5vw, 13px);
+.icone {
 
-            color: #ff8d8d;
+    font-size: 25px;
 
-            line-height: 1.4;
-        }
+    margin-right: 8px;
 
+}
 
-        /* ==========================================
-           CELULAR PEQUENO
-           ========================================== */
 
-        @media (max-width: 360px) {
+/* ============================= */
+/* RODAPÉ */
+/* ============================= */
 
-            body {
-                padding: 10px;
-            }
+footer {
 
-            .remote {
-                padding: 18px;
-                border-radius: 20px;
-            }
+    color: #68737d;
 
-            .buttons {
-                grid-template-columns: 1fr;
-            }
+    font-size: 14px;
 
-            button {
-                min-height: 54px;
-            }
-        }
+    margin-top: 20px;
 
+}
 
-        /* ==========================================
-           CELULAR NA HORIZONTAL
-           ========================================== */
+</style>
 
-        @media (max-height: 520px) and (orientation: landscape) {
-
-            body {
-                align-items: flex-start;
-                overflow-y: auto;
-            }
-
-            .remote {
-                max-width: 600px;
-                margin: 15px auto;
-            }
-
-            .header {
-                margin-bottom: 12px;
-            }
-
-            .led-container {
-                margin: 15px 0;
-            }
-
-            .led {
-                width: 70px;
-            }
-
-            .face {
-                font-size: 28px;
-            }
-
-            .status {
-                margin-top: 10px;
-            }
-
-            .connection {
-                margin-top: 15px;
-            }
-        }
-
-
-        /* ==========================================
-           TABLET
-           ========================================== */
-
-        @media (min-width: 600px) {
-
-            .remote {
-                max-width: 450px;
-            }
-
-            button {
-                min-height: 64px;
-            }
-        }
-
-
-        /* ==========================================
-           DESKTOP
-           ========================================== */
-
-        @media (min-width: 1024px) {
-
-            .remote {
-                max-width: 460px;
-            }
-
-            button {
-                min-height: 66px;
-            }
-
-            .led:hover {
-                transform: scale(1.03);
-            }
-        }
-
-
-        /* ==========================================
-           ACESSIBILIDADE
-           ========================================== */
-
-        @media (prefers-reduced-motion: reduce) {
-
-            *,
-            *::before,
-            *::after {
-                transition: none !important;
-                animation: none !important;
-            }
-        }
-
-
-        /* ==========================================
-           TELAS MUITO ALTAS
-           ========================================== */
-
-        @media (min-height: 800px) {
-
-            .remote {
-                padding-top: 35px;
-                padding-bottom: 35px;
-            }
-        }
-    </style>
 </head>
+
 
 <body>
 
-    <main class="remote">
 
-        <header class="header">
+<header>
 
-            <h1>Controle LED</h1>
+<h1>🤖 ESP32 - Automação</h1>
 
-            <p>
-                ESP32 • IoT • REST API
-            </p>
+<div class="subtitulo">
+Controle de LED e Microservo
+</div>
 
-        </header>
+</header>
 
 
-        <section class="led-container">
+<div class="container">
 
-            <!-- Indicador visual do LED -->
 
-            <div id="led" class="led">
+<!-- ================================== -->
+<!-- DISTÂNCIA -->
+<!-- ================================== -->
 
-                <!-- Carinha -->
+<div class="card">
 
-                <div id="face" class="face sad">
-                    :(
-                </div>
+<h2>📏 Distância</h2>
 
-            </div>
+<div class="distancia">
 
+<span id="distancia">0</span>
 
-            <div id="status" class="status off">
-                LED DESLIGADO
-            </div>
+</div>
 
-        </section>
+<div class="unidade">
+centímetros
+</div>
 
+</div>
 
-        <!-- Informações do sensor e da porta -->
-        <section class="sensor-info">
 
-            <div class="sensor-card">
-                <div class="sensor-label">
-                    DISTÂNCIA
-                </div>
+<!-- ================================== -->
+<!-- LED -->
+<!-- ================================== -->
 
-                <div id="distance" class="sensor-value">
-                    -- cm
-                </div>
-            </div>
+<div class="card">
 
-            <div class="sensor-card">
-                <div class="sensor-label">
-                    PORTA
-                </div>
+<h2>💡 Controle do LED</h2>
 
-                <div id="doorStatus" class="sensor-value closed">
-                    FECHADA
-                </div>
-            </div>
+<div class="status">
 
-        </section>
+<span id="statusLED">
+DESLIGADO
+</span>
 
+</div>
 
-        <section class="buttons">
 
-            <button
-                id="btnOn"
-                class="btn-on"
-                onclick="setLed(true)">
+<button
+class="ligar"
+onclick="ligarLED()">
 
-                LIGAR
+<span class="icone">💡</span>
 
-            </button>
+LIGAR
 
+</button>
 
-            <button
-                id="btnOff"
-                class="btn-off"
-                onclick="setLed(false)">
 
-                DESLIGAR
+<button
+class="desligar"
+onclick="desligarLED()">
 
-            </button>
+<span class="icone">🔴</span>
 
-        </section>
+DESLIGAR
 
+</button>
 
-        <div class="connection">
+</div>
 
-            <span
-                id="connectionDot"
-                class="dot">
-            </span>
 
-            <span id="connectionText">
-                Verificando ESP32...
-            </span>
+<!-- ================================== -->
+<!-- SERVO -->
+<!-- ================================== -->
 
-        </div>
+<div class="card">
 
+<h2>🚪 Controle do Microservo</h2>
 
-        <div
-            id="message"
-            class="message">
-        </div>
+<div class="status">
 
-    </main>
+<span id="statusServo">
+FECHADO
+</span>
 
+</div>
 
-    <script>
 
-        /*
-         * ==========================================
-         * CONFIGURAÇÃO
-         * ==========================================
-         */
+<button
+class="abrir"
+onclick="abrirServo()">
 
-        const ESP32_URL =
-            "http://192.168.4.1";
+<span class="icone">🔓</span>
 
+SUBIR
 
-        /*
-         * ==========================================
-         * ELEMENTOS DA INTERFACE
-         * ==========================================
-         */
+</button>
 
-        const led =
-            document.getElementById("led");
 
-        const face =
-            document.getElementById("face");
+<button
+class="fechar"
+onclick="fecharServo()">
 
-        const status =
-            document.getElementById("status");
+<span class="icone">🔒</span>
 
-        const btnOn =
-            document.getElementById("btnOn");
+DESCER
 
-        const btnOff =
-            document.getElementById("btnOff");
+</button>
 
-        const connectionDot =
-            document.getElementById("connectionDot");
+</div>
 
-        const connectionText =
-            document.getElementById("connectionText");
 
-        const message =
-            document.getElementById("message");
+<footer>
 
-        const distance =
-            document.getElementById("distance");
+ESP32 • Wi-Fi • HC-SR04 • Servo • LED
 
-        const doorStatus =
-            document.getElementById("doorStatus");
+</footer>
 
 
-        /*
-         * ==========================================
-         * ATUALIZA A INTERFACE
-         * ==========================================
-         */
+</div>
 
-        function updateInterface(data) {
 
-            // LED
-            if (data.led) {
+<script>
 
-                led.classList.add("on");
 
-                face.textContent = ":D";
+// ==========================================
+// LIGAR LED
+// ==========================================
 
-                face.classList.remove("sad");
-                face.classList.add("happy");
+function ligarLED() {
 
-                status.textContent =
-                    "LED LIGADO";
+    fetch('/led/on')
 
-                status.className =
-                    "status on";
+    .then(() => {
 
-            } else {
+        document.getElementById(
+            "statusLED"
+        ).innerHTML = "LIGADO 🟢";
 
-                led.classList.remove("on");
+    });
 
-                face.textContent = ":(";
+}
 
-                face.classList.remove("happy");
-                face.classList.add("sad");
 
-                status.textContent =
-                    "LED DESLIGADO";
+// ==========================================
+// DESLIGAR LED
+// ==========================================
 
-                status.className =
-                    "status off";
-            }
+function desligarLED() {
 
+    fetch('/led/off')
 
-            // Distância
-            if (typeof data.distance === "number") {
+    .then(() => {
 
-                distance.textContent =
-                    data.distance.toFixed(1) + " cm";
-            }
+        document.getElementById(
+            "statusLED"
+        ).innerHTML = "DESLIGADO 🔴";
 
+    });
 
-            // Estado da porta
-            if (data.doorOpen) {
+}
 
-                doorStatus.textContent = "ABERTA";
-                doorStatus.className =
-                    "sensor-value open";
 
-            } else {
+// ==========================================
+// ABRIR SERVO
+// ==========================================
 
-                doorStatus.textContent = "FECHADA";
-                doorStatus.className =
-                    "sensor-value closed";
-            }
-        }
+function abrirServo() {
 
+    fetch('/servo/open')
 
-        /*
-         * ==========================================
-         * BLOQUEIA OS BOTÕES DURANTE A REQUISIÇÃO
-         * ==========================================
-         */
+    .then(() => {
 
-        function setLoading(loading) {
+        document.getElementById(
+            "statusServo"
+        ).innerHTML = "ABERTO 🔓";
 
-            btnOn.disabled = loading;
-            btnOff.disabled = loading;
-        }
+    });
 
+}
 
-        /*
-         * ==========================================
-         * STATUS DA CONEXÃO
-         * ==========================================
-         */
 
-        function showConnection(connected) {
+// ==========================================
+// FECHAR SERVO
+// ==========================================
 
-            if (connected) {
+function fecharServo() {
 
-                connectionDot.className =
-                    "dot connected";
+    fetch('/servo/close')
 
-                connectionText.textContent =
-                    "ESP32 conectado";
+    .then(() => {
 
-            } else {
+        document.getElementById(
+            "statusServo"
+        ).innerHTML = "FECHADO 🔒";
 
-                connectionDot.className =
-                    "dot error";
+    });
 
-                connectionText.textContent =
-                    "ESP32 offline";
-            }
-        }
+}
 
 
-        /*
-         * ==========================================
-         * LIGA / DESLIGA O LED
-         * ==========================================
-         */
+// ==========================================
+// ATUALIZAR DISTÂNCIA
+// ==========================================
 
-        async function setLed(state) {
+function atualizarDistancia() {
 
-            setLoading(true);
+    fetch('/distance')
 
-            message.textContent = "";
+    .then(response => response.text())
 
+    .then(data => {
 
-            try {
+        document.getElementById(
+            "distancia"
+        ).innerHTML = data;
 
-                /*
-                 * Define o endpoint
-                 */
+    });
 
-                const endpoint =
-                    state
-                        ? "/led/on"
-                        : "/led/off";
+}
 
 
-                /*
-                 * Envia a requisição para o ESP32
-                 */
+// Atualiza a distância a cada 1 segundo
 
-                const response =
-                    await fetch(
-                        ESP32_URL + endpoint,
-                        {
-                            method: "POST"
-                        }
-                    );
+setInterval(
+    atualizarDistancia,
+    1000
+);
 
 
-                /*
-                 * Verifica se o ESP32 respondeu
-                 */
+// Primeira leitura
 
-                if (!response.ok) {
+atualizarDistancia();
 
-                    throw new Error(
-                        "ESP32 retornou erro HTTP " +
-                        response.status
-                    );
-                }
 
+</script>
 
-                /*
-                 * Atualiza a interface
-                 */
-
-                // Atualiza o estado completo (LED + distância + porta)
-                await checkESP32();
-
-                showConnection(true);
-
-            } catch (error) {
-
-                console.error(error);
-
-                showConnection(false);
-
-                message.textContent =
-                    "Não foi possível comunicar com o ESP32.";
-
-            } finally {
-
-                setLoading(false);
-            }
-        }
-
-
-        /*
-         * ==========================================
-         * CONSULTA O ESP32
-         * ==========================================
-         */
-
-        async function checkESP32() {
-
-            try {
-
-                const response =
-                    await fetch(
-                        ESP32_URL + "/status"
-                    );
-
-
-                if (!response.ok) {
-
-                    throw new Error(
-                        "ESP32 offline"
-                    );
-                }
-
-
-                /*
-                 * Converte a resposta para JSON
-                 */
-
-                const data =
-                    await response.json();
-
-
-                /*
-                 * Atualiza a interface
-                 * de acordo com o estado real
-                 * informado pelo ESP32.
-                 */
-
-                updateInterface({
-                    led: Boolean(data.led),
-                    distance: Number(data.distance),
-                    doorOpen: Boolean(data.doorOpen)
-                });
-
-                showConnection(true);
-
-            } catch (error) {
-
-                console.error(error);
-
-                showConnection(false);
-            }
-        }
-
-
-        /*
-         * ==========================================
-         * INICIALIZAÇÃO
-         * ==========================================
-         */
-
-        // Consulta o estado imediatamente
-        checkESP32();
-
-
-        // Atualiza o estado a cada 5 segundos
-        setInterval(
-            checkESP32,
-            5000
-        );
-
-    </script>
 
 </body>
 
 </html>
+
 )rawliteral";
 
+
   return html;
+
 }
+
+
+// ======================================================
+// MEDIR DISTÂNCIA
+// ======================================================
+
+int medirDistancia() {
+
+  digitalWrite(TRIG_PIN, LOW);
+
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG_PIN, HIGH);
+
+  delayMicroseconds(10);
+
+  digitalWrite(TRIG_PIN, LOW);
+
+
+  long duration = pulseIn(
+    ECHO_PIN,
+    HIGH,
+    30000
+  );
+
+
+  if (duration == 0) {
+
+    return 0;
+
+  }
+
+
+  int distance =
+    duration * SOUND_SPEED / 2;
+
+
+  return distance;
+
+}
+
+
+// ======================================================
+// ATUALIZAR OLED
+// ======================================================
+
+void atualizarOLED() {
+
+  display.clearDisplay();
+
+  display.setTextSize(1);
+
+  display.setTextColor(WHITE);
+
+  display.setCursor(0, 0);
+
+  display.println("ESP32 AUTOMACAO");
+
+  display.println("----------------");
+
+
+  display.setTextSize(2);
+
+  display.setCursor(0, 20);
+
+  display.print(distancia);
+
+  display.println(" cm");
+
+
+  display.setTextSize(1);
+
+  display.setCursor(0, 50);
+
+  display.print("Servo: ");
+
+  if (anguloServo == 90) {
+
+    display.print("ABERTO");
+
+  } else {
+
+    display.print("FECHADO");
+
+  }
+
+
+  display.display();
+
+}
+
+
+// ======================================================
+// SETUP
+// ======================================================
 
 void setup() {
 
-    if(!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
-        Serial.println("SSD1306 falhou");
-        for(;;);
-    }
-    delay(2000);
+  Serial.begin(115200);
 
-    display.setTextSize(1);
-    display.setTextColor(WHITE);
 
-    pinMode(LED_PIN, OUTPUT);
-    digitalWrite(LED_PIN, LOW);
+  // --------------------------------------
+  // PINOS
+  // --------------------------------------
 
-    pinMode(TRIG, OUTPUT);
-    pinMode(ECHO, INPUT);
+  pinMode(TRIG_PIN, OUTPUT);
 
-    servo.attach (SERVO_PIN);
-    servo.write(0);
+  pinMode(ECHO_PIN, INPUT);
 
-    Serial.begin(115200);
+  pinMode(LED_PIN, OUTPUT);
 
-    Serial.println();
-    Serial.println("------------------------");
-    Serial.println("Criando Access Point...");
-    Serial.println();
 
-    // Cria a rede Wi-Fi
-    WiFi.softAP(ssid, password);
+  digitalWrite(LED_PIN, LOW);
 
-    Serial.println("Wi-Fi criado com sucesso!");
-    Serial.print("SSID: ");
-    Serial.println(ssid);
 
-    Serial.print("Senha: ");
-    Serial.println(password);
+  // --------------------------------------
+  // SERVO
+  // --------------------------------------
 
-    Serial.print("IP do ESP32: ");
-    Serial.println(WiFi.softAPIP());
+  myservo.attach(SERVO_PIN);
 
-    // Página principal
-    server.on("/", []() {
-        server.send(200, "text/html", getHTML());
-    });
+  myservo.write(0);
 
-    // Liga LED
-    server.on("/led/on", []() {
-        digitalWrite(LED_PIN, HIGH);
+  anguloServo = 0;
 
-        Serial.println("LED LIGADO");
 
-        server.send(200, "text/plain", "LED ON");
-    });
+  // --------------------------------------
+  // OLED
+  // --------------------------------------
 
-    // Desliga LED
-    server.on("/led/off", []() {
-        digitalWrite(LED_PIN, LOW);
+  if (!display.begin(
+        SSD1306_SWITCHCAPVCC,
+        0x3C)) {
 
-        Serial.println("LED DESLIGADO");
+    Serial.println(
+      "Erro ao iniciar OLED"
+    );
 
-        server.send(200, "text/plain", "LED OFF");
-    });
+    while (true);
 
-    server.on("/status", []() {
+  }
 
-        bool estadoLed = digitalRead(LED_PIN);
 
-        String json = "{\"led\":";
-        json += estadoLed ? "true" : "false";
+  atualizarOLED();
 
-        json += ",\"distance\":";
-        json += String(distanciaAtual, 1);
 
-        json += ",\"doorOpen\":";
-        json += portaAberta ? "true" : "false";
+  // --------------------------------------
+  // WI-FI ACCESS POINT
+  // --------------------------------------
 
-        json += "}";
+  Serial.println();
 
-        server.send(
-            200,
-            "application/json",
-            json
-        );
-    });
+  Serial.println(
+    "-----------------------------"
+  );
 
-    server.begin();
+  Serial.println(
+    "CRIANDO REDE WI-FI"
+  );
 
-    Serial.println();
-    Serial.println("Servidor iniciado.");
-    Serial.println("Abra o navegador em:");
-    Serial.println("http://192.168.4.1");
+  Serial.println(
+    "-----------------------------"
+  );
+
+
+  WiFi.softAP(
+    ssid,
+    password
+  );
+
+
+  Serial.println();
+
+  Serial.println(
+    "Wi-Fi criado com sucesso!"
+  );
+
+
+  Serial.print(
+    "SSID: "
+  );
+
+  Serial.println(
+    ssid
+  );
+
+
+  Serial.print(
+    "Senha: "
+  );
+
+  Serial.println(
+    password
+  );
+
+
+  Serial.print(
+    "IP do ESP32: "
+  );
+
+  Serial.println(
+    WiFi.softAPIP()
+  );
+
+
+  // ==================================================
+  // ROTA PRINCIPAL
+  // ==================================================
+
+  server.on("/", []() {
+
+    server.send(
+      200,
+      "text/html",
+      getHTML()
+    );
+
+  });
+
+
+  // ==================================================
+  // LIGAR LED
+  // ==================================================
+
+  server.on("/led/on", []() {
+
+    digitalWrite(
+      LED_PIN,
+      HIGH
+    );
+
+    ledLigado = true;
+
+
+    Serial.println(
+      "LED LIGADO"
+    );
+
+
+    server.send(
+      200,
+      "text/plain",
+      "LED LIGADO"
+    );
+
+  });
+
+
+  // ==================================================
+  // DESLIGAR LED
+  // ==================================================
+
+  server.on("/led/off", []() {
+
+    digitalWrite(
+      LED_PIN,
+      LOW
+    );
+
+    ledLigado = false;
+
+
+    Serial.println(
+      "LED DESLIGADO"
+    );
+
+
+    server.send(
+      200,
+      "text/plain",
+      "LED DESLIGADO"
+    );
+
+  });
+
+
+  // ==================================================
+  // ABRIR SERVO - 90 GRAUS
+  // ==================================================
+
+  server.on("/servo/open", []() {
+
+    myservo.write(90);
+
+    anguloServo = 90;
+
+
+    Serial.println(
+      "SERVO: ABERTO - 90 graus"
+    );
+
+
+    atualizarOLED();
+
+
+    server.send(
+      200,
+      "text/plain",
+      "SERVO ABERTO"
+    );
+
+  });
+
+
+  // ==================================================
+  // FECHAR SERVO - 0 GRAUS
+  // ==================================================
+
+  server.on("/servo/close", []() {
+
+    myservo.write(0);
+
+    anguloServo = 0;
+
+
+    Serial.println(
+      "SERVO: FECHADO - 0 graus"
+    );
+
+
+    atualizarOLED();
+
+
+    server.send(
+      200,
+      "text/plain",
+      "SERVO FECHADO"
+    );
+
+  });
+
+
+  // ==================================================
+  // DISTÂNCIA
+  // ==================================================
+
+  server.on("/distance", []() {
+
+    distancia = medirDistancia();
+
+
+    Serial.print(
+      "Distancia: "
+    );
+
+    Serial.print(
+      distancia
+    );
+
+    Serial.println(
+      " cm"
+    );
+
+
+    server.send(
+      200,
+      "text/plain",
+      String(distancia)
+    );
+
+  });
+
+
+  // ==================================================
+  // INICIA SERVIDOR
+  // ==================================================
+
+  server.begin();
+
+
+  Serial.println();
+
+  Serial.println(
+    "Servidor Web iniciado!"
+  );
+
+  Serial.println();
+
+  Serial.println(
+    "Conecte-se a:"
+  );
+
+  Serial.println(
+    "SSID: esp32"
+  );
+
+  Serial.println(
+    "Senha: password"
+  );
+
+  Serial.println();
+
+  Serial.println(
+    "Depois abra:"
+  );
+
+  Serial.println(
+    "http://192.168.4.1"
+  );
+
 }
 
-void ultrasom() {
-    // Faz uma nova leitura a cada 250 ms.
-    // Isso evita bloquear o servidor web por 1 segundo.
-    if (millis() - ultimaLeituraUltrassom < 250) {
-        return;
-    }
 
-    ultimaLeituraUltrassom = millis();
-
-    digitalWrite(TRIG, LOW);
-    delayMicroseconds(2);
-
-    digitalWrite(TRIG, HIGH);
-    delayMicroseconds(10);
-
-    digitalWrite(TRIG, LOW);
-
-    // Timeout de 30 ms para evitar travamento se não houver eco.
-    long duracao = pulseIn(ECHO, HIGH, 30000);
-
-    if (duracao == 0) {
-        Serial.println("Sem leitura do sensor ultrassônico");
-        return;
-    }
-
-    distanciaAtual = duracao * 0.01723;
-
-    // Mantém a mesma regra do código original:
-    // <= 15 cm = aberto
-    // > 15 cm  = fechado
-    if (distanciaAtual <= 15.0) {
-
-        portaAberta = true;
-        servo.write(90);
-
-    } else {
-
-        portaAberta = false;
-        servo.write(0);
-    }
-
-    Serial.print("Distância: ");
-    Serial.print(distanciaAtual, 1);
-    Serial.print(" cm | Porta: ");
-    Serial.println(portaAberta ? "ABERTA" : "FECHADA");
-
-
-    // Atualiza o OLED
-    display.clearDisplay();
-    display.setCursor(0, 10);
-
-    display.print("Dist: ");
-    display.print(distanciaAtual, 1);
-    display.println(" cm");
-
-    display.print("Porta: ");
-    display.println(portaAberta ? "ABERTA" : "FECHADA");
-
-    display.display();
-}
+// ======================================================
+// LOOP
+// ======================================================
 
 void loop() {
-    ultrasom();
-    server.handleClient();
+
+  // Mantém o servidor Web funcionando
+
+  server.handleClient();
+
+
+  // Mede a distância
+
+  distancia = medirDistancia();
+
+
+  // Atualiza OLED
+
+  atualizarOLED();
+
+
+  delay(500);
+
 }
